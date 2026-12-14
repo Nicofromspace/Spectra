@@ -7,8 +7,8 @@ const hud = new HUD(feed, $('overlay'));
 const action = $('action');
 const panel = $('panel');
 const filters = Array.from(document.querySelectorAll('[data-key]'));
-const speeds = Array.from(document.querySelectorAll('[data-speed]'));
-const prefs = {threshold: 45, speed: 15, pets: true, people: true, vehicles: true, animals: true};
+const modes = Array.from(document.querySelectorAll('[data-mode]'));
+const prefs = {threshold: 45, mode: 'ultra', pets: true, people: true, vehicles: true, animals: true};
 const storageKey = 'spectra:' + new URL('.', import.meta.url).pathname;
 const standalone = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -37,12 +37,12 @@ function setState(state, headline = 'Camera standby', detail = '') {
 
 function updateControls() {
   for (const button of filters) button.setAttribute('aria-pressed', prefs[button.dataset.key]);
-  for (const button of speeds) button.setAttribute('aria-pressed', Number(button.dataset.speed) === prefs.speed);
-  $('speed-hint').textContent = {
-    8: 'Up to 8 FPS to reduce heat and battery use.',
-    15: 'Up to 15 FPS for everyday use.',
-    24: 'Up to 24 FPS. Uses more power and may warm your phone.'
-  }[prefs.speed];
+  for (const button of modes) button.setAttribute('aria-pressed', button.dataset.mode === prefs.mode);
+  $('mode-hint').textContent = {
+    fast: 'One 320 px scan per frame for faster updates.',
+    balanced: 'One 448 px scan per frame for more detail.',
+    ultra: 'Two 448 px scans per frame. Tap the camera view to move the detail scan for 5 seconds.'
+  }[prefs.mode];
   $('pet-toggle').checked = prefs.pets;
   $('threshold').value = prefs.threshold;
   $('percent').textContent = prefs.threshold + '%';
@@ -53,11 +53,11 @@ try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) {
     prefs.pets = saved.pets !== false;
-    if ([8, 15, 24].includes(saved.speed)) prefs.speed = saved.speed;
+    if (modes.some(b => b.dataset.mode === saved.mode)) prefs.mode = saved.mode;
     if (Number.isInteger(saved.threshold) && saved.threshold >= 25 && saved.threshold <= 90) {
       prefs.threshold = saved.threshold;
     }
-    if (filters.some(b => saved[b.dataset.key] === true)) {
+    if (saved.mode && filters.some(b => saved[b.dataset.key] === true)) {
       for (const b of filters) prefs[b.dataset.key] = saved[b.dataset.key] !== false;
     }
   }
@@ -75,9 +75,15 @@ for (const button of filters) {
     updateControls();
   });
 }
-for (const button of speeds) {
+for (const button of modes) {
   button.addEventListener('click', () => {
-    prefs.speed = Number(button.dataset.speed);
+    const previous = prefs.mode;
+    prefs.mode = button.dataset.mode;
+    if (previous === prefs.mode) return;
+    clearFocus();
+    if (current?.processor && (previous === 'fast' || prefs.mode === 'fast')) {
+      selectProcessor(current);
+    }
     updateControls();
   });
 }
@@ -172,7 +178,10 @@ function stop(session, problem) {
   if (current !== session || !session) return;
   current = null;
   session.abort.abort();
+  session.processor?.abort();
+  clearFocus();
   clearInterval(session.meter);
+  clearTimeout(session.resume);
   clearTimeout(session.interruption);
   cancelAnimationFrame(session.animation);
   if (session.videoFrame != null) feed.cancelVideoFrameCallback?.(session.videoFrame);
@@ -204,7 +213,7 @@ async function start() {
   if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     return setState('error', 'Camera unavailable', 'Open the published HTTPS site in Safari to use your camera.');
   }
-  const session = {abort: new AbortController(), passes: [], nextTime: 0, mediaTime: -1};
+  const session = {abort: new AbortController(), passes: [], mediaTime: -1};
   current = session;
   const {signal} = session.abort;
   setState('loading', 'Starting camera');
@@ -212,7 +221,7 @@ async function start() {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: /iPhone/.test(navigator.userAgent) ? {exact: 'environment'} : {ideal: 'environment'},
-        width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30, max: 30}
+        width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: 30, max: 30}
       },
       audio: false
     });
@@ -242,17 +251,31 @@ async function start() {
   // second copy of the same model. Online use also works without a cache.
   if (!navigator.serviceWorker?.controller) await Promise.race([offline, wait(25000)]);
   if (signal.aborted) return;
-  session.options = processors(signal);
+  await selectProcessor(session);
+}
+
+// Swap neural networks without requesting camera permission again.
+async function selectProcessor(session) {
+  session.processor?.abort();
+  clearTimeout(session.resume);
+  cancelAnimationFrame(session.animation);
+  if (session.videoFrame != null) feed.cancelVideoFrameCallback?.(session.videoFrame);
+  session.processor = new AbortController();
+  session.runner = null;
+  session.options = processors(session.processor.signal, prefs.mode === 'fast');
   await useNextProcessor(session);
 }
 
 async function useNextProcessor(session) {
-  const {signal} = session.abort;
+  const {signal} = session.processor;
   if (signal.aborted) return;
   hud.clear();
   clearInterval(session.meter);
   session.passes = [];
+  session.runner = null;
+  session.warmed = false;
   $('rate').textContent = '--';
+  $('processor').textContent = 'Loading…';
   setState('loading', 'Starting detector');
   const {value: runner} = await session.options.next();
   if (signal.aborted) return;
@@ -260,7 +283,8 @@ async function useNextProcessor(session) {
     return stop(session, ['Detector unavailable', 'Check your connection and reload in Safari. WebGL and WebAssembly are required.']);
   }
   session.runner = runner;
-  $('processor').textContent = runner.delegate + (runner.background ? ' · Worker' : '');
+  $('processor').textContent = runner.delegate + (runner.fast ? ' · Lite0' : ' · Lite2');
+  if (runner.fast && prefs.mode !== 'fast') notice('Using the smaller detector on this device.');
   setState('live');
   hud.resize();
   session.meter = setInterval(() => {
@@ -284,33 +308,73 @@ function schedule(session) {
 async function processFrame(session, now, mediaTime) {
   if (current !== session) return;
   const width = feed.videoWidth, height = feed.videoHeight;
+  if (!session.runner) return;
   if (!width || !height || feed.readyState < 2 || session.mediaTime === mediaTime ||
-      now < session.nextTime - 3) {
+      (panel.open && !session.runner.background)) {
     schedule(session);
     return;
   }
-  // Keep fractional cadence (e.g. 24 passes on a 30 Hz feed) without
-  // queuing old frames or trying to catch up after a long pause.
-  const interval = 1000 / prefs.speed;
-  session.nextTime = session.nextTime && now - session.nextTime < interval
-    ? session.nextTime + interval : now + interval;
+  // Always use the newest presented frame, with one inference in flight.
   session.mediaTime = mediaTime;
+  const runner = session.runner;
+  const mode = prefs.mode;
   try {
     const check = prefs.animals && prefs.pets;
-    const {results, petModel} = await session.runner.detect(feed, now, check);
-    if (current !== session) return;
+    const focus = mode === 'ultra' ? (session.focus ?? {x: .5, y: .5}) : null;
+    const started = performance.now();
+    const {results, petModel} = await runner.detect(feed, now, check, focus);
+    if (current !== session || runner !== session.runner) return;
+    const duration = performance.now() - started;
+    // Some browsers mask a software GL driver. Ignore shader compilation
+    // on the first frame, then try SIMD if GPU inference takes over 500 ms.
+    if (runner.delegate === 'GPU' && session.warmed && duration > 500) {
+      await useNextProcessor(session);
+      return;
+    }
+    session.warmed = true;
     $('pet-failure').hidden = !check || petModel;
     if (width === feed.videoWidth && height === feed.videoHeight && check === (prefs.animals && prefs.pets)) {
       hud.update(results, prefs);
       session.passes.push(performance.now());
     }
-    schedule(session);
+    // Give input, scrolling and paint a turn after a slow main-thread pass.
+    if (!runner.background && duration > 70) {
+      session.resume = setTimeout(() => schedule(session), Math.min(90, duration / 3));
+    } else schedule(session);
   } catch (error) {
-    if (current !== session) return;
+    if (current !== session || runner !== session.runner) return;
     console.warn('Frame processing failed. Trying another backend.', error);
     await useNextProcessor(session);
   }
 }
+
+let focusTimer;
+const reticle = $('reticle');
+function clearFocus() {
+  clearTimeout(focusTimer);
+  if (current) current.focus = null;
+  reticle.hidden = true;
+}
+
+function focusDetail(event) {
+  if (!current?.runner || document.body.dataset.state !== 'live' ||
+      prefs.mode !== 'ultra' || event.target.closest('button, header, footer')) return;
+  // Invert object-fit: cover so the tapped location maps to camera pixels.
+  const {width, height} = feed.getBoundingClientRect();
+  const vw = feed.videoWidth, vh = feed.videoHeight;
+  if (!vw || !vh) return;
+  const scale = Math.max(width/vw, height/vh);
+  const x = event.clientX, y = event.clientY;
+  current.focus = {x: .5 + (x-width/2)/(vw*scale), y: .5 + (y-height/2)/(vh*scale)};
+  reticle.style.left = x + 'px';
+  reticle.style.top = y + 'px';
+  reticle.hidden = false;
+  clearTimeout(focusTimer);
+  focusTimer = setTimeout(clearFocus, 5000);
+}
+document.querySelector('main').addEventListener('click', focusDetail);
+feed.addEventListener('resize', clearFocus);
+window.addEventListener('resize', clearFocus);
 
 action.addEventListener('click', () => current ? stop(current) : start());
 document.addEventListener('visibilitychange', () => {

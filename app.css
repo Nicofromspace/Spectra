@@ -238,3 +238,15 @@ li {margin: 12px 0}
 #pet-toggle:checked {background: var(--cyan); border-color: var(--cyan)}
 #pet-toggle:checked::before {transform: translateX(18px); background: #06202e}
 #pet-failure {color: #ffda52}
+#reticle {
+  position: absolute; pointer-events: none; width: 54px; height: 54px;
+  transform: translate(-50%, -50%); border-radius: 10px;
+  border: 1.5px solid #f1ffffc7;
+  box-shadow: 0 0 8px #03132075, inset 0 0 8px #03132075;
+  background: transparent;
+}
+#reticle span {
+  position: absolute; left: 50%; bottom: 100%; transform: translate(-50%,-5px);
+  font: 600 10px var(--mono); letter-spacing: .08em; background: #03121dd9;
+  color: #dffbff; padding: 3px 5px; border-radius: 4px;
+}

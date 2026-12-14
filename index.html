@@ -47,7 +47,7 @@
         </svg>
       </div>
       <div class="tools">
-        <div class="meter" title="AI detections per second">
+        <div class="meter" title="Camera frames analyzed per second">
           <svg class="icon" aria-hidden="true"><use href="#pulse"/></svg>
           <span><b id="rate">--</b> FPS</span>
         </div>
@@ -79,6 +79,7 @@
       <button id="action" class="primary"><svg class="icon"><use href="#camera"/></svg><span>Start camera</span></button>
       <p class="privacy"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>On-device processing<span>·</span>No recording</p>
     </footer>
+    <div id="reticle" hidden aria-hidden="true"><span>DETAIL</span></div>
     <div id="toast" role="status" hidden></div>
   </main>
   <dialog id="panel" aria-labelledby="panel-title">
@@ -87,6 +88,15 @@
       <button class="tool" aria-label="Close" id="dismiss"><svg class="icon"><use href="#close"/></svg></button>
     </div>
     <div id="preferences">
+      <div class="group">
+        <h3>Detection mode</h3>
+        <div class="segments" role="group" aria-label="Detection mode">
+          <button data-mode="fast" aria-pressed="false">Fast</button>
+          <button data-mode="balanced" aria-pressed="false">Balanced</button>
+          <button data-mode="ultra" aria-pressed="true">Ultra</button>
+        </div>
+        <p id="mode-hint"></p>
+      </div>
       <div class="group">
         <div class="row"><label for="threshold">Minimum confidence</label><output for="threshold" id="percent">45%</output></div>
         <input type="range" min="25" max="90" step="5" value="45" id="threshold">
@@ -100,18 +110,9 @@
         <p id="pet-failure" hidden>Extra checks are unavailable. The main detector is still running.</p>
       </div>
       <div class="group">
-        <h3>Detection speed</h3>
-        <div class="segments" role="group" aria-label="Detection speed">
-          <button data-speed="8" aria-pressed="false">Eco</button>
-          <button data-speed="15" aria-pressed="true">Balanced</button>
-          <button data-speed="24" aria-pressed="false">Fast</button>
-        </div>
-        <p id="speed-hint"></p>
-      </div>
-      <div class="group">
         <div class="row">AI engine <span id="processor">Auto</span></div>
         <div class="row">Offline files <span id="offline">Checking…</span></div>
-        <p>SPECTRA 1.1 · FPS counts detection passes per second. Corrected pet labels show the second model’s confidence.</p>
+        <p>SPECTRA 2.0 · FPS counts analyzed camera frames per second. Corrected pet labels show the second model’s confidence.</p>
         <button id="install" class="text-link">Add to Home Screen</button>
       </div>
     </div>

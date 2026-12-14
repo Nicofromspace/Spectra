@@ -1,10 +1,16 @@
-SPECTRA 1.1 — Bundled components
+SPECTRA 2.0 — Bundled components
 
 MediaPipe Tasks Vision, @mediapipe/tasks-vision 0.10.35
 Copyright the MediaPipe Authors. Apache License 2.0.
 https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.35
 Includes the original vision_bundle.mjs renamed to vision.js and its
 vision_wasm_internal.js and vision_wasm_internal.wasm SIMD runtime.
+
+EfficientDet-Lite2, MediaPipe object detector, float16, version 1
+Google / MediaPipe. Apache License 2.0.
+https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float16/1/efficientdet_lite2.tflite
+https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite2
+SHA-256 5d4ebec1029bc9907aeadb9e7b4ac9cb1da6a19d01ad375210a9ae18ba173302
 
 EfficientDet-Lite0, MediaPipe object detector, float16, version 1
 Google / MediaPipe. Apache License 2.0.

@@ -34,18 +34,18 @@ function backgroundRunner(signal) {
   signal.addEventListener('abort', close);
   return {
     close,
-    async init(delegate) {
-      const {ready} = await send({delegate}, [], 30000);
+    async init(delegate, fast) {
+      const {ready} = await send({delegate, fast}, [], 30000);
       return ready;
     },
-    async detect(video, time, checkAnimals) {
+    async detect(video, time, checkAnimals, focus) {
       const frame = await createImageBitmap(video);
       if (signal.aborted) {
         frame.close();
         throw signal.reason;
       }
       try {
-        return await send({frame, time, checkAnimals}, [frame], 15000);
+        return await send({frame, time, checkAnimals, focus}, [frame], 30000);
       } finally {
         frame.close();
       }
@@ -53,10 +53,10 @@ function backgroundRunner(signal) {
   };
 }
 
-async function foregroundRunner(delegate, signal) {
+async function foregroundRunner(delegate, signal, fast) {
   const engine = await import('./engine.js');
   if (signal.aborted) throw signal.reason;
-  const model = await engine.loadModel(delegate, document.createElement('canvas'));
+  const model = await engine.loadModel(delegate, document.createElement('canvas'), fast);
   const close = () => {
     signal.removeEventListener('abort', close);
     try { model.close(); } catch { /* the GL context may already be lost */ }
@@ -68,8 +68,8 @@ async function foregroundRunner(delegate, signal) {
   signal.addEventListener('abort', close);
   return {
     close,
-    detect: (video, time, checkAnimals) => ({
-      results: engine.detect(model, video, time, checkAnimals),
+    detect: (video, time, checkAnimals, focus) => ({
+      results: engine.detect(model, video, time, checkAnimals, focus),
       petModel: !!model.classifier
     })
   };
@@ -88,27 +88,30 @@ function softwareGL() {
 
 // Try a worker first. Some versions of WebKit expose OffscreenCanvas but
 // provide WebGL only in the window. CPU here still uses GL for frame input.
-export async function* processors(signal) {
+export async function* processors(signal, preferFast) {
   const delegates = softwareGL() ? ['CPU'] : ['GPU', 'CPU'];
   const threads = window.Worker && window.OffscreenCanvas && window.createImageBitmap
     ? [true, false] : [false];
-  for (const background of threads) {
-    for (const delegate of delegates) {
-      if (signal.aborted) return;
-      let runner;
-      try {
-        if (background) {
-          runner = backgroundRunner(signal);
-          if (!await runner.init(delegate)) break;
-        } else {
-          runner = await foregroundRunner(delegate, signal);
-        }
+  // A device that cannot start the larger graph can still run Lite0.
+  for (const fast of (preferFast ? [true] : [false, true])) {
+    for (const background of threads) {
+      for (const delegate of delegates) {
         if (signal.aborted) return;
-        yield {delegate, background, detect: runner.detect};
-      } catch (error) {
-        if (!signal.aborted) console.warn('Detector initialization failed', delegate, error);
-      } finally {
-        runner?.close();
+        let runner;
+        try {
+          if (background) {
+            runner = backgroundRunner(signal);
+            if (!await runner.init(delegate, fast)) break;
+          } else {
+            runner = await foregroundRunner(delegate, signal, fast);
+          }
+          if (signal.aborted) return;
+          yield {delegate, background, fast, detect: runner.detect};
+        } catch (error) {
+          if (!signal.aborted) console.warn('Detector initialization failed', delegate, error);
+        } finally {
+          runner?.close();
+        }
       }
     }
   }

@@ -23,14 +23,15 @@ function surface(size) {
   return canvas;
 }
 
-export async function loadModel(delegate, canvas) {
+export async function loadModel(delegate, canvas, fast = false) {
+  const size = fast ? 320 : 448;
   const detector = await ObjectDetector.createFromOptions(files, {
     canvas,
-    baseOptions: {modelAssetPath: assets('efficientdet-lite0.tflite'), delegate},
+    baseOptions: {modelAssetPath: assets(fast ? 'efficientdet-lite0.tflite' : 'efficientdet-lite2.tflite'), delegate},
     runningMode: 'VIDEO',
     categoryAllowlist: Array.from(classes.keys()),
     scoreThreshold: 0.20,
-    maxResults: 24
+    maxResults: 40
   });
   let classifier;
   try {
@@ -42,13 +43,13 @@ export async function loadModel(delegate, canvas) {
   } catch (error) {
     console.warn('Pet classifier unavailable. Continuing with the detector.', error);
   }
-  const input = surface(320).getContext('2d', {alpha: false});
+  const input = surface(size).getContext('2d', {alpha: false});
   const crop = surface(224).getContext('2d', {alpha: false});
   return {
-    detector, classifier, input, crop, tracks: [], lastCheck: -Infinity,
+    size, clock: -1, detector, classifier, input, crop, tracks: [], lastCheck: -Infinity,
     close() {
       this.tracks = [];
-      input.clearRect(0, 0, 320, 320);
+      input.clearRect(0, 0, size, size);
       crop.clearRect(0, 0, 224, 224);
       try { classifier?.close(); } finally { detector.close(); }
     }
@@ -125,19 +126,52 @@ function refine(model, results, frame, w, h, time) {
   }
 }
 
-export function detect(model, frame, time, checkAnimals = true) {
-  const w = frame.videoWidth || frame.width, h = frame.videoHeight || frame.height;
-  const {input, detector} = model;
-  // Feed a square without stretching a 9:16 camera image. Undo the padding
-  // here so the HUD still receives normalized source-frame coordinates.
-  const scale = 320 / Math.max(w, h);
-  const width = Math.round(w*scale), height = Math.round(h*scale);
-  const left = Math.floor((320-width)/2), top = Math.floor((320-height)/2);
-  input.fillStyle = '#777';
-  input.fillRect(0,0,320,320);
-  input.drawImage(frame, left, top, width, height);
+// Keep the live view and full-frame scan untouched. Only the detail pass
+// can lift dark shadows. Measure on the small input, never at camera size.
+const lift = Uint8ClampedArray.from({length: 256}, (_, i) => 255 * (i/255) ** .65);
+function brightenIfDark(input, size) {
+  const image = input.getImageData(0, 0, size, size);
+  const pixels = image.data;
+  let light = 0, count = 0;
+  for (let y = 8; y < size; y += 16) {
+    for (let x = 8; x < size; x += 16) {
+      const i = 4 * (y * size + x);
+      light += (pixels[i] + 2*pixels[i+1] + pixels[i+2]) / 4;
+      count++;
+    }
+  }
+  if (light >= count * 65) return;
+  for (let i = 0; i < pixels.length; i += 4) {
+    pixels[i] = lift[pixels[i]];
+    pixels[i+1] = lift[pixels[i+1]];
+    pixels[i+2] = lift[pixels[i+2]];
+  }
+  input.putImageData(image, 0, 0);
+}
+
+// Map detector coordinates back through both the square padding and the
+// source crop. The HUD applies only the final object-fit: cover transform.
+function scan(model, frame, time, w, h, focus) {
+  const {size, input, detector} = model;
+  const side = Math.min(w, h) * .85;
+  const sw = focus ? side : w, sh = focus ? side : h;
+  const sx = focus ? Math.min(w-sw, Math.max(0, focus.x*w - sw/2)) : 0;
+  const sy = focus ? Math.min(h-sh, Math.max(0, focus.y*h - sh/2)) : 0;
+  const scale = size / Math.max(sw, sh);
+  const width = Math.round(sw*scale), height = Math.round(sh*scale);
+  const left = Math.floor((size-width)/2), top = Math.floor((size-height)/2);
+  if (!focus) {
+    input.fillStyle = '#777';
+    input.fillRect(0, 0, size, size);
+  }
+  input.drawImage(frame, sx, sy, sw, sh, left, top, width, height);
+  if (focus) brightenIfDark(input, size);
+
   const results = [];
-  for (const d of detector.detectForVideo(input.canvas, time).detections) {
+  // MediaPipe requires a strictly increasing timestamp even for two
+  // different views of the same camera frame.
+  model.clock = Math.max(Math.floor(time), model.clock + 1);
+  for (const d of detector.detectForVideo(input.canvas, model.clock).detections) {
     const box = d.boundingBox;
     const category = d.categories[0];
     const group = classes.get(category.categoryName);
@@ -147,9 +181,35 @@ export function detect(model, frame, time, checkAnimals = true) {
     const right = Math.min(1, (box.originX+box.width-left)/width);
     const bottom = Math.min(1, (box.originY+box.height-top)/height);
     if (right <= x || bottom <= y) continue;
+    // A cropped fragment at the edge can look like a separate object.
+    if (focus && Math.min(x,y,1-right,1-bottom) < .015) continue;
     results.push({group, label: category.categoryName, score: category.score,
-      x, y, w: right-x, h: bottom-y});
+      x: (sx+x*sw)/w, y: (sy+y*sh)/h, w: (right-x)*sw/w, h: (bottom-y)*sh/h});
   }
+  return results;
+}
+
+function mergeViews(wide, detail) {
+  // Suppress duplicate boxes between passes without suppressing a rider
+  // on a bicycle, or two people found together by the same pass.
+  const combined = [...wide];
+  for (const d of detail) {
+    const matches = wide.filter(b => b.group === d.group &&
+      overlap(d,b) > (d.label === b.label ? .40 : .60));
+    if (matches.some(b => b.score >= d.score)) continue;
+    for (const b of matches) {
+      const i = combined.indexOf(b);
+      if (i !== -1) combined.splice(i,1);
+    }
+    combined.push(d);
+  }
+  return combined;
+}
+
+export function detect(model, frame, time, checkAnimals = true, focus = null) {
+  const w = frame.videoWidth || frame.width, h = frame.videoHeight || frame.height;
+  let results = scan(model, frame, time, w, h, null);
+  if (focus) results = mergeViews(results, scan(model, frame, time, w, h, focus));
   if (checkAnimals && model.classifier) {
     try { refine(model, results, frame, w, h, time); }
     catch (error) {

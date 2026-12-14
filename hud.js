@@ -2,15 +2,20 @@ const colors = {people: '#50ff9e', vehicles: '#4deaff', animals: '#ffda4c'};
 const coords = ['x', 'y', 'w', 'h'];
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
-function similarity(a, b) {
-  const same = a.label === b.label;
-  if (!same && !((a.label === 'cat' && b.label === 'dog') ||
-                 (a.label === 'dog' && b.label === 'cat'))) return 0;
-  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-  if (w <= 0 || h <= 0) return 0;
-  const iou = w * h / (a.w * a.h + b.w * b.h - w * h);
-  return same || iou > .45 ? iou : 0;
+// Use recent motion only for associating measurements. Displayed boxes
+// always come from the detector, never from an extrapolated position.
+function similarity(track, b, now) {
+  const a = track.target;
+  if (a.group !== b.group) return 0;
+  const dt = Math.min(150, Math.max(0, now - track.last));
+  const area = a.w*a.h + b.w*b.h;
+  function iou(x, y) {
+    const w = Math.min(x+a.w, b.x+b.w) - Math.max(x,b.x);
+    const h = Math.min(y+a.h, b.y+b.h) - Math.max(y,b.y);
+    return w > 0 && h > 0 ? w*h/(area-w*h) : 0;
+  }
+  const overlap = Math.max(iou(a.x, a.y), .95*iou(a.x+track.vx*dt, a.y+track.vy*dt));
+  return a.label === b.label || overlap > .48 ? overlap : 0;
 }
 
 export class HUD {
@@ -45,6 +50,8 @@ export class HUD {
 
   clear() {
     this.tracks = [];
+    this.lastFrame = 0;
+    this.expiry = 460;
     cancelAnimationFrame(this.raf);
     clearTimeout(this.timeout);
     this.raf = this.timeout = null;
@@ -53,15 +60,19 @@ export class HUD {
 
   update(detections, settings) {
     const now = performance.now();
+    const interval = this.lastFrame ? now - this.lastFrame : 100;
+    this.lastFrame = now;
+    this.expiry = clamp(interval * 1.8, 460, 1100);
+    const grace = clamp(interval * 1.6, 150, 280);
     const unmatched = new Set(this.tracks);
     const next = [];
     const enabled = d => settings[d.group] && d.score >= settings.threshold / 100;
-    // Greedy one-to-one matching in confidence order. Match cats and dogs
+    // Greedy one-to-one matching in confidence order. Match within a group
     // across label changes only when their boxes overlap substantially.
     for (const d of detections.filter(enabled)) {
       let best = null, overlap = 0.17;
       for (const track of unmatched) {
-        const score = similarity(track.target, d);
+        const score = similarity(track, d, now);
         if (score > overlap) {
           best = track;
           overlap = score;
@@ -69,7 +80,14 @@ export class HUD {
       }
       if (best) {
         unmatched.delete(best);
-        // Require two consecutive votes to change a tracked pet's species.
+        const dt = now - best.last;
+        if (dt > 0 && dt < 300) {
+          const dx = d.x + d.w/2 - best.target.x - best.target.w/2;
+          const dy = d.y + d.h/2 - best.target.y - best.target.h/2;
+          best.vx = .4 * best.vx + .6 * dx / dt;
+          best.vy = .4 * best.vy + .6 * dy / dt;
+        } else best.vx = best.vy = 0;
+        // Require two consecutive votes to change a tracked object's class.
         // Keep the last confirmed score during a one-frame disagreement.
         const changed = best.target.label !== d.label;
         if (changed && best.pending !== d.label && now - best.last < 300) {
@@ -82,16 +100,16 @@ export class HUD {
         }
         best.last = now;
         // Follow larger movements promptly and damp small oscillations.
-        best.smooth = overlap > 0.75 ? 57 : 26;
+        best.smooth = overlap > 0.75 ? 48 : 19;
         next.push(best);
       } else {
-        next.push({target: d, box: {...d}, score: d.score, last: now, smooth: 26});
+        next.push({target: d, box: {...d}, score: d.score, last: now, smooth: 19, vx: 0, vy: 0});
       }
     }
     // A single missed inference shouldn't make a stationary label flicker.
     for (const track of unmatched) {
       track.pending = null;
-      if (enabled(track.target) && now - track.last < 150) next.push(track);
+      if (enabled(track.target) && now - track.last < grace) next.push(track);
     }
     if (!next.length && !this.tracks.length) return;
     this.tracks = next;
@@ -113,7 +131,7 @@ export class HUD {
     this.previous = now;
     const tags = [];
     let moving = false;
-    this.tracks = this.tracks.filter(t => now - t.last < 460);
+    this.tracks = this.tracks.filter(t => now - t.last < this.expiry);
     for (const track of this.tracks) {
       const {target, box, score} = track;
       const alpha = 1 - Math.exp(-dt / track.smooth);
@@ -137,7 +155,7 @@ export class HUD {
     // Sleep between measurements if all rectangles have settled.
     if (moving) this.raf = requestAnimationFrame(this.render);
     else if (this.tracks.length) {
-      const expires = Math.min(...this.tracks.map(t => t.last)) + 465;
+      const expires = Math.min(...this.tracks.map(t => t.last)) + this.expiry + 5;
       this.timeout = setTimeout(() => { this.raf = requestAnimationFrame(this.render); }, Math.max(0, expires - now));
     }
   }
@@ -181,9 +199,12 @@ export class HUD {
       const x = clamp(tag.x, this.left, this.right - w);
       const fit = y => clamp(y, this.top, this.bottom - 24);
       const options = [tag.y - 29, tag.y + 5, tag.y - 57, tag.y + 33, tag.bottom - 29, tag.bottom + 5].map(fit);
+      // In crowds, try several nearby positions. Keep the box even when
+      // there is no room left for another readable tag.
       const y = options.find(y => !placed.some(p =>
         x < p.x + p.w + 3 && x + w + 3 > p.x && Math.abs(y - p.y) < 27
-      )) ?? options[0];
+      ));
+      if (y == null) continue;
       placed.push({x, y, w});
       c.beginPath();
       c.roundRect(x, y, w, 24, 5);
