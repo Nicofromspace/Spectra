@@ -226,3 +226,15 @@ li {margin: 12px 0}
 @media(prefers-reduced-motion: reduce) {
   *, *::before, *::after {animation: none !important; transition: none !important}
 }
+#pet-toggle {
+  appearance: none; -webkit-appearance: none; width: 44px; height: 26px;
+  background: #344452; border: 1px solid #577082; border-radius: 20px;
+  padding: 3px; margin: 0;
+}
+#pet-toggle::before {
+  content: ""; display: block; width: 18px; height: 18px; border-radius: 50%;
+  background: #d6e2ed; transition: transform .15s;
+}
+#pet-toggle:checked {background: var(--cyan); border-color: var(--cyan)}
+#pet-toggle:checked::before {transform: translateX(18px); background: #06202e}
+#pet-failure {color: #ffda52}

@@ -2,12 +2,12 @@
 // Change the version when publishing changes to any of the listed files.
 const root = self.registration.scope;
 const prefix = 'spectra:' + root + ':';
-const version = prefix + '1.0.0';
+const version = prefix + '1.1.0';
 const files = [
   'index.html', 'app.css', 'app.js', 'hud.js', 'inference.js', 'engine.js', 'worker.js',
   'space.ttf', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png',
   'icon-512.png', 'lens.webp', 'vision.js', 'vision_wasm_internal.js',
-  'vision_wasm_internal.wasm', 'efficientdet-lite0.tflite'
+  'vision_wasm_internal.wasm', 'efficientdet-lite0.tflite', 'efficientnet-lite0.tflite'
 ].map(name => new URL(name, root).href);
 const index = files[0];
 
@@ -15,7 +15,9 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(version);
     await cache.addAll(files.map(url => new Request(url, {cache: 'reload'})));
-    // Allow first installs immediately. An update waits for old tabs to close.
+    // The 1.1 detector also accepts 1.0 callers. New launches can use the
+    // upgrade even when another Safari tab still has the old UI open.
+    await self.skipWaiting();
   })());
 });
 

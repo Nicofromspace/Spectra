@@ -8,7 +8,7 @@ const action = $('action');
 const panel = $('panel');
 const filters = Array.from(document.querySelectorAll('[data-key]'));
 const speeds = Array.from(document.querySelectorAll('[data-speed]'));
-const prefs = {threshold: 45, speed: 15, people: true, vehicles: true, animals: true};
+const prefs = {threshold: 45, speed: 15, pets: true, people: true, vehicles: true, animals: true};
 const storageKey = 'spectra:' + new URL('.', import.meta.url).pathname;
 const standalone = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -43,6 +43,7 @@ function updateControls() {
     15: 'Up to 15 FPS for everyday use.',
     24: 'Up to 24 FPS. Uses more power and may warm your phone.'
   }[prefs.speed];
+  $('pet-toggle').checked = prefs.pets;
   $('threshold').value = prefs.threshold;
   $('percent').textContent = prefs.threshold + '%';
   try { localStorage.setItem(storageKey, JSON.stringify(prefs)); } catch { /* private browsing */ }
@@ -51,6 +52,7 @@ function updateControls() {
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) {
+    prefs.pets = saved.pets !== false;
     if ([8, 15, 24].includes(saved.speed)) prefs.speed = saved.speed;
     if (Number.isInteger(saved.threshold) && saved.threshold >= 25 && saved.threshold <= 90) {
       prefs.threshold = saved.threshold;
@@ -79,6 +81,11 @@ for (const button of speeds) {
     updateControls();
   });
 }
+$('pet-toggle').addEventListener('change', e => {
+  prefs.pets = e.target.checked;
+  hud.clear();
+  updateControls();
+});
 $('threshold').addEventListener('input', e => {
   prefs.threshold = Number(e.target.value);
   hud.clear();
@@ -178,6 +185,7 @@ function stop(session, problem) {
   hud.clear();
   $('rate').textContent = '--';
   $('processor').textContent = 'Auto';
+  $('pet-failure').hidden = true;
   if (problem) setState('error', ...problem);
   else setState('idle');
 }
@@ -288,10 +296,12 @@ async function processFrame(session, now, mediaTime) {
     ? session.nextTime + interval : now + interval;
   session.mediaTime = mediaTime;
   try {
-    const detections = await session.runner.detect(feed, now);
+    const check = prefs.animals && prefs.pets;
+    const {results, petModel} = await session.runner.detect(feed, now, check);
     if (current !== session) return;
-    if (width === feed.videoWidth && height === feed.videoHeight) {
-      hud.update(detections, prefs);
+    $('pet-failure').hidden = !check || petModel;
+    if (width === feed.videoWidth && height === feed.videoHeight && check === (prefs.animals && prefs.pets)) {
+      hud.update(results, prefs);
       session.passes.push(performance.now());
     }
     schedule(session);

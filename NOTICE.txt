@@ -1,4 +1,4 @@
-SPECTRA 1.0 — Bundled components
+SPECTRA 1.1 — Bundled components
 
 MediaPipe Tasks Vision, @mediapipe/tasks-vision 0.10.35
 Copyright the MediaPipe Authors. Apache License 2.0.
@@ -11,6 +11,12 @@ Google / MediaPipe. Apache License 2.0.
 https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite
 https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0
 SHA-256 4b59100025bea1235a84c1038879a6cccc9f6c49f5e41144e91e74d99e780993
+
+EfficientNet-Lite0, MediaPipe image classifier, INT8, version 1
+Google / MediaPipe. Apache License 2.0.
+https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite0/int8/1/efficientnet_lite0.tflite
+https://huggingface.co/litert-community/MediaPipe-ImageClassifier-EfficientNet-Lite0
+SHA-256 bc2ffe19c1118de0c0c2a9088992da5589722656e0fba81421385300a4a34b16
 
 Space Grotesk variable font, Latin subset, SIL Open Font License 1.1.
 https://github.com/google/fonts/tree/main/ofl/spacegrotesk

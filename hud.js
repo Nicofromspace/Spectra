@@ -3,11 +3,14 @@ const coords = ['x', 'y', 'w', 'h'];
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 function similarity(a, b) {
-  if (a.label !== b.label) return 0;
+  const same = a.label === b.label;
+  if (!same && !((a.label === 'cat' && b.label === 'dog') ||
+                 (a.label === 'dog' && b.label === 'cat'))) return 0;
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   if (w <= 0 || h <= 0) return 0;
-  return w * h / (a.w * a.h + b.w * b.h - w * h);
+  const iou = w * h / (a.w * a.h + b.w * b.h - w * h);
+  return same || iou > .45 ? iou : 0;
 }
 
 export class HUD {
@@ -53,8 +56,8 @@ export class HUD {
     const unmatched = new Set(this.tracks);
     const next = [];
     const enabled = d => settings[d.group] && d.score >= settings.threshold / 100;
-    // Greedy one-to-one matching in confidence order. Smooth only measurements
-    // from the same class. No extrapolation or synthetic boxes.
+    // Greedy one-to-one matching in confidence order. Match cats and dogs
+    // across label changes only when their boxes overlap substantially.
     for (const d of detections.filter(enabled)) {
       let best = null, overlap = 0.17;
       for (const track of unmatched) {
@@ -66,9 +69,18 @@ export class HUD {
       }
       if (best) {
         unmatched.delete(best);
-        best.target = d;
+        // Require two consecutive votes to change a tracked pet's species.
+        // Keep the last confirmed score during a one-frame disagreement.
+        const changed = best.target.label !== d.label;
+        if (changed && best.pending !== d.label && now - best.last < 300) {
+          best.pending = d.label;
+          best.target = {...d, label: best.target.label, score: best.score};
+        } else {
+          best.pending = null;
+          best.score = changed ? d.score : best.score + (d.score - best.score) * .45;
+          best.target = d;
+        }
         best.last = now;
-        best.score += (d.score - best.score) * 0.45;
         // Follow larger movements promptly and damp small oscillations.
         best.smooth = overlap > 0.75 ? 57 : 26;
         next.push(best);
@@ -78,6 +90,7 @@ export class HUD {
     }
     // A single missed inference shouldn't make a stationary label flicker.
     for (const track of unmatched) {
+      track.pending = null;
       if (enabled(track.target) && now - track.last < 150) next.push(track);
     }
     if (!next.length && !this.tracks.length) return;

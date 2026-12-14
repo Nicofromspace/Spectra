@@ -1,6 +1,6 @@
 // Classic worker so the MediaPipe loader can use importScripts on WebKit.
 let engine, model;
-self.onmessage = async ({ data: { delegate, frame, time } }) => {
+self.onmessage = async ({ data: { delegate, frame, time, checkAnimals } }) => {
   try {
     if (delegate) {
       const canvas = new OffscreenCanvas(1, 1);
@@ -12,7 +12,7 @@ self.onmessage = async ({ data: { delegate, frame, time } }) => {
       model = await engine.loadModel(delegate, canvas);
       self.postMessage({ ready: true });
     } else {
-      self.postMessage({ results: engine.detect(model, frame, time) });
+      self.postMessage({ results: engine.detect(model, frame, time, checkAnimals), petModel: !!model.classifier });
     }
   } catch (error) {
     self.postMessage({ error: String(error) });

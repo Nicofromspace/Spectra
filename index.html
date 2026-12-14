@@ -93,6 +93,13 @@
         <p>Raise the threshold to hide less certain detections.</p>
       </div>
       <div class="group">
+        <label class="row" for="pet-toggle">Double-check pets
+          <input type="checkbox" role="switch" id="pet-toggle" checked>
+        </label>
+        <p>A second on-device model checks for dogs and cats. Turn this off to save power.</p>
+        <p id="pet-failure" hidden>Extra checks are unavailable. The main detector is still running.</p>
+      </div>
+      <div class="group">
         <h3>Detection speed</h3>
         <div class="segments" role="group" aria-label="Detection speed">
           <button data-speed="8" aria-pressed="false">Eco</button>
@@ -104,7 +111,7 @@
       <div class="group">
         <div class="row">AI engine <span id="processor">Auto</span></div>
         <div class="row">Offline files <span id="offline">Checking…</span></div>
-        <p>EfficientDet-Lite0 runs locally. FPS measures completed detection passes each second.</p>
+        <p>SPECTRA 1.1 · FPS counts detection passes per second. Corrected pet labels show the second model’s confidence.</p>
         <button id="install" class="text-link">Add to Home Screen</button>
       </div>
     </div>

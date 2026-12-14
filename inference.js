@@ -38,14 +38,14 @@ function backgroundRunner(signal) {
       const {ready} = await send({delegate}, [], 30000);
       return ready;
     },
-    async detect(video, time) {
+    async detect(video, time, checkAnimals) {
       const frame = await createImageBitmap(video);
       if (signal.aborted) {
         frame.close();
         throw signal.reason;
       }
       try {
-        return (await send({frame, time}, [frame], 15000)).results;
+        return await send({frame, time, checkAnimals}, [frame], 15000);
       } finally {
         frame.close();
       }
@@ -66,7 +66,13 @@ async function foregroundRunner(delegate, signal) {
     throw signal.reason;
   }
   signal.addEventListener('abort', close);
-  return {close, detect: (video, time) => engine.detect(model, video, time)};
+  return {
+    close,
+    detect: (video, time, checkAnimals) => ({
+      results: engine.detect(model, video, time, checkAnimals),
+      petModel: !!model.classifier
+    })
+  };
 }
 
 // Software GL can compile the GPU graph yet take seconds per frame.
