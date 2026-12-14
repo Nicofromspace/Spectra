@@ -1,0 +1,228 @@
+@font-face {
+  font-family: Space;
+  src: url("./space.ttf") format("truetype");
+  font-weight: 300 700;
+  font-display: swap;
+}
+:root {
+  font-family: Space, -apple-system, system-ui, sans-serif;
+  color: #f3f8ff;
+  background: #04090f;
+  --cyan: #59eeff;
+  --muted: #95a6b7;
+  --side: clamp(19px, 4.6vw, 58px);
+  --left: max(var(--side), calc(env(safe-area-inset-left) + 14px));
+  --right: max(var(--side), calc(env(safe-area-inset-right) + 14px));
+  --top: env(safe-area-inset-top);
+  --bottom: env(safe-area-inset-bottom);
+  --gap: clamp(14px, 2.65dvh, 32px);
+  --mono: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
+  -webkit-text-size-adjust: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+* {box-sizing: border-box}
+[hidden] {display: none !important}
+body, h1, h2, h3, p {margin: 0}
+body {overscroll-behavior: none; overflow: hidden}
+button, input {font: inherit; color: inherit; touch-action: manipulation; cursor: pointer}
+button {display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; padding: 0; background: none; transition: background-color .16s, color .16s, transform .16s}
+button:active {transform: scale(.95)}
+:focus-visible {outline: 2px solid var(--cyan); outline-offset: 3px}
+.symbols {position: absolute; width: 0; height: 0}
+.icon {width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none}
+main {
+  width: 100%; height: 100vh; height: 100dvh; isolation: isolate;
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  background: radial-gradient(ellipse at 50% 45%, #09202f 0, #06111b 38%, #040a12 70%, #03070c);
+}
+#feed, #overlay, .grid, main::after {position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none}
+#feed {object-fit: cover; opacity: 0; z-index: -3}
+#overlay {z-index: -1}
+.grid {
+  z-index: -2;
+  background-image: linear-gradient(#4388a015 1px, transparent 1px), linear-gradient(90deg, #4388a015 1px, transparent 1px);
+  background-position: center center;
+  background-size: 49px 49px;
+  mask-image: radial-gradient(ellipse 80% 48% at 50% 44%, #000 10%, #000b 70%, transparent);
+}
+header, .tools, .meter, .privacy, #filters, .panel-top, .row {display: flex; align-items: center}
+header {justify-content: space-between; flex: none; height: clamp(78px, 11dvh, 110px)}
+.brand {width: clamp(146px, 18vw, 184px)}
+.brand svg {display: block; width: 100%; overflow: visible}
+.tools {gap: 5px; margin-right: -10px}
+.tool {width: 44px; height: 44px; border-radius: 50%; color: #c6d3df}
+.tool .icon {width: 23px; height: 23px}
+.meter {gap: 9px; font: 500 14px var(--mono); letter-spacing: .02em; color: #a5b6c7; line-height: 1; white-space: nowrap}
+.meter::after {content: ""; height: 20px; border-right: 1px solid #7893a950; margin-inline: 12px 8px}
+.meter .icon {width: 20px; color: var(--cyan)}
+.meter b {font-weight: 600; color: white}
+.finder {
+  position: relative; isolation: isolate; flex: 1; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--gap); container-type: size;
+}
+.marks {position: absolute; inset: 0; pointer-events: none; z-index: -1}
+.marks i {position: absolute; width: clamp(23px, 3vw, 36px); aspect-ratio: 1; border: 0 solid #64eaffbb; border-width: 2px 0 0 2px; border-radius: 7px 0 0}
+.marks i:nth-child(1) {top: 0; left: 0}
+.marks i:nth-child(2) {top: 0; right: 0; transform: rotate(90deg)}
+.marks i:nth-child(3) {bottom: 0; right: 0; transform: rotate(180deg)}
+.marks i:nth-child(4) {bottom: 0; left: 0; transform: rotate(270deg)}
+.centerpiece {width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--gap)}
+.optics {position: relative; width: 100%; display: grid; place-items: center; isolation: isolate}
+.optics::before {content: ""; position: absolute; width: min(140%, 125cqh); aspect-ratio: 1; z-index: -1; background: radial-gradient(circle, #00c8ff29, #00c8ff07 50%, transparent 68%)}
+.optics img {display: block; width: min(83cqw, 59cqh, 450px); height: auto; position: relative}
+.axis, .ticks {position: absolute; width: 100%; pointer-events: none}
+.axis {height: 1px; top: 50%; background: linear-gradient(90deg, transparent, #16b5e080 35%, #16b5e080 65%, transparent); mask-image: repeating-linear-gradient(90deg, black 0 4px,transparent 4px 10px)}
+.ticks {height: 46%; max-height: 157px; top: 50%; transform: translateY(-50%)}
+.ticks::before,.ticks::after {
+  content: ""; position: absolute; top: 0; left: 0; height: 100%; width: 16px;
+  background: linear-gradient(#65efff,#65efff) left center/100% 2px no-repeat,
+    repeating-linear-gradient(transparent 0 25%, #61bbc9a3 25% calc(25% + 1px), transparent calc(25% + 1px) 50%) left center/62% 100% no-repeat,
+    repeating-linear-gradient(transparent 0 6.25%, #71b5ce87 6.25% calc(6.25% + 1px), transparent calc(6.25% + 1px) 12.5%) left center/30% 100% no-repeat;
+}
+.ticks::after {left: auto; right: 0; transform: scaleX(-1)}
+.glow {position: absolute; width: min(29cqw, 21cqh); height: 2px; pointer-events: none; background: linear-gradient(90deg, transparent,#17caff52,white,#17caff52,transparent); animation: pulse 4s ease-in-out infinite}
+@keyframes pulse {0%,100% {opacity: .25; transform: scaleX(.75)} 50% {opacity: 1; transform: scaleX(1.35)}}
+.status {text-align: center}
+h1 {font-size: clamp(27px, 5.9cqh, 40px); letter-spacing: -.045em; line-height: 1.18; font-weight: 600}
+#detail {margin: 11px auto 0; max-width: min(91%, 395px); color: #abbbcc; text-wrap: balance; line-height: 1.4; font-size: 15px}
+#filters {justify-content: center; gap: clamp(8px, 1.1vw, 14px)}
+[data-key="people"] {--tone: #50f69e}
+[data-key="vehicles"] {--tone: #4ee5ff}
+[data-key="animals"] {--tone: #ffda52}
+#filters button {
+  color: #e1e9f0; padding: 0 clamp(14px, 1.35vw, 20px); font-size: 15px; font-weight: 500;
+  height: 43px; border-radius: 30px; background: #101c28cc; border: 1px solid #9ab9d132;
+}
+#filters .icon {width: 19px; height: 19px; color: var(--tone); stroke-width: 1.95}
+#filters [aria-pressed="false"] {background: #07111bc4; border-color: #96bee61f; color: #7a8aa0}
+#filters [aria-pressed="false"] .icon {color: inherit}
+footer {display: flex; flex-direction: column; flex: none; align-items: center; padding-block: clamp(26px, 4.5dvh, 54px) clamp(26px, 4.3dvh, 52px); gap: clamp(14px, 2.2dvh, 22px)}
+.primary {
+  min-height: clamp(56px, 7.35dvh, 66px); width: min(100%, 354px); color: #00141e;
+  background: linear-gradient(106deg, #64f9ef, #37deff); font-size: 19px; font-weight: 700; gap: 12px;
+  box-shadow: 0 0 34px #21daef24, inset 0 1px 1px #e7ffff8a;
+  border-radius: 18px; letter-spacing: -.02em;
+}
+.primary .icon {width: 23px; height: 23px; stroke-width: 2.1}
+.privacy {gap: 7px; color: var(--muted); font-size: 14px; letter-spacing: .005em; line-height: 18px}
+.privacy .icon {width: 16px; height: 16px}
+.privacy span {font-size: 18px}
+#toast {position: fixed; z-index: 4; bottom: calc(12px + var(--bottom)); left: 50%; transform: translateX(-50%); border-radius: 16px; background: #1f3547; color: white; padding: 11px 18px; box-shadow: 0 4px 14px #0009; width: max-content; max-width: 90%; text-align: center; font-size: 14px}
+body[data-state=error] .optics img {width: min(48cqw, 29cqh, 220px)}
+body[data-state=loading] .optics img {animation: focus 2.5s linear infinite}
+@keyframes focus {100% {transform: rotate(360deg)}}
+body[data-state=loading] .primary {background: #142334; border: 1px solid #305063; color: #fff; box-shadow: none}
+body[data-state=live] #feed {opacity: 1}
+body[data-state=live] :is(.grid,.privacy,.centerpiece) {display: none}
+body[data-state=live] main::after {content: ""; z-index: -2; background: linear-gradient(#010612c9, transparent calc(110px + var(--top)), transparent calc(100% - 160px - var(--bottom)), #010612a3)}
+body[data-state=live] .marks {opacity: .6}
+body[data-state=live] .meter, body[data-state=live] .tool {color: white}
+body[data-state=live] .finder {justify-content: flex-end}
+body[data-state=live] #filters {margin-bottom: 12px}
+body[data-state=live] #filters button {background: #020c16d9}
+body[data-state=live] footer {padding: 12px 0 max(14px, 2dvh)}
+body[data-state=live] .primary {background: #04101ee6; border: 1px solid #c5e1f17a; width: 175px; color: white; font-size: 16px; min-height: 48px; border-radius: 30px; box-shadow: none; gap: 7px}
+body[data-state=live] .primary svg {color: #ff707a; width: 19px}
+dialog {
+  margin: auto; width: min(420px, calc(100% - 32px)); max-height: calc(100dvh - var(--top) - var(--bottom) - 32px);
+  background: #0b1521; color: inherit; border: 1px solid #304456; border-radius: 24px; padding: 20px 24px 12px; box-shadow: 0 24px 90px #01050bcc; overscroll-behavior: contain;
+}
+dialog::backdrop {background: #01050ac9; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px)}
+.panel-top, .row {justify-content: space-between}
+.panel-top {padding-bottom: 10px}
+.panel-top button {margin-right: -10px}
+h2 {font-size: 24px; letter-spacing: -.04em; font-weight: 600}
+.row, h3 {font-size: 16px; font-weight: 550}
+.group {border-top: 1px solid #2a3643; padding: 20px 0}
+.group:last-child {padding-bottom: 0}
+.row + .row {margin-top: 12px}
+.row span, output {color: var(--cyan); font: 14px var(--mono)}
+input[type=range] {width: 100%; margin: 6px 0 0; height: 32px; accent-color: var(--cyan)}
+.segments {margin-top: 14px; display: flex; background: #040b14; padding: 4px; border-radius: 13px}
+.segments button {flex: 1; color: #a0b6cb; height: 40px; border-radius: 10px; font-weight: 500; font-size: 14px}
+.segments button[aria-pressed=true] {background: #173646; box-shadow: 0 0 0 1px #45d6e654; color: #70f2ff}
+dialog p, ol {font-size: 14px; line-height: 1.5; color: #a7b9cc; margin: 10px 0 0}
+ol {padding-left: 22px}
+li {margin: 12px 0}
+.text-link {color: var(--cyan); min-height: 46px; margin-top: 5px; font-weight: 500; font-size: 15px}
+@media(hover:hover) {
+  .tool:hover {background: #7897b320; color: white}
+  .primary:hover {filter: brightness(1.12)}
+  #filters button:hover {border-color: var(--tone); background: #122432}
+  .text-link:hover {text-decoration: underline}
+}
+@media(max-width: 600px) {
+  :root {--side: 22px}
+  header {height: clamp(76px, 11dvh, 102px)}
+  .brand {width: clamp(126px, 36vw, 160px)}
+  .tools {gap: 0}
+  .meter {gap: 6px; font-size: 12px}
+  .meter::after {margin-inline: 6px 3px; height: 16px}
+  .meter .icon {width: 16px}
+  .grid {background-size: 34px 34px}
+  .ticks {width: 97%}
+  .ticks::before, .ticks::after {width: 11px}
+  #filters {gap: 7px; width: 100%}
+  #filters button {height: 40px; gap: 6px; font-size: clamp(12px, 3.45vw, 15px); padding: 0 clamp(9px, 2.9vw, 15px)}
+  #filters .icon {width: 17px; height: 17px}
+  .privacy {font-size: 13px}
+  .primary {font-size: 18px}
+  footer {padding-bottom: max(24px, calc(5dvh - var(--bottom)))}
+}
+@media(max-width: 375px) {
+  :root {--side: 16px}
+  .meter .icon {display: none}
+  .meter::after {margin-inline: 4px 1px}
+  #filters {gap: 5px}
+  #filters button {gap: 4px; padding: 0 8px}
+}
+@media(max-height: 640px) {
+  :root {--gap: 12px}
+  header {height: 64px}
+  footer {padding-block: 18px; gap: 11px}
+  .primary {min-height: 50px; border-radius: 14px}
+  .optics img {width: min(78cqw, 56cqh, 314px)}
+  #detail {font-size: 14px}
+}
+@media(orientation: landscape) and (max-height: 540px) {
+  :root {--side: 25px; --gap: 15px}
+  .brand {width: 140px}
+  header {height: clamp(50px, 15dvh, 66px)}
+  .finder {position: static; container-type: normal; align-items: flex-end; isolation: auto}
+  .marks {inset: calc(var(--top) + 17dvh) var(--right) calc(5dvh + var(--bottom)) var(--left)}
+  .marks i {width: 17px}
+  .centerpiece {display: contents}
+  .optics {position: absolute; width: 39%; left: 8%; top: calc(55% + (var(--top) - var(--bottom)) / 2); transform: translateY(-50%)}
+  .optics img {width: min(36vw, 70dvh)}
+  .ticks,.axis {display: none}
+  .status, #filters, footer {width: 53%; align-self: flex-end; margin-right: 1.5%}
+  body:not([data-state=live]) .finder {flex: 0 0 auto; margin-top: auto}
+  h1 {font-size: clamp(22px, 6.5dvh, 28px)}
+  #detail {font-size: 13px; margin-top: 7px}
+  #filters {gap: 5px}
+  #filters button {height: 35px; gap: 5px; padding: 0 10px; font-size: 13px}
+  #filters .icon {width: 16px; height: 16px}
+  footer {padding-block: 5dvh 2dvh; margin-bottom: auto; gap: 10px}
+  .primary {min-height: 46px; width: min(84%,280px); font-size: 16px; border-radius: 14px}
+  .privacy {font-size: 12px}
+  body[data-state=error] .optics img {width: min(31vw,55dvh)}
+  body[data-state=error] #filters {display: none}
+  body[data-state=live] #filters {width: auto; align-self: flex-start; margin: 0 0 0 14px}
+  body[data-state=live] .finder {padding-bottom: 6dvh}
+  body[data-state=live] footer {width: auto; padding: 0; position: absolute; bottom: calc(var(--bottom) + 5dvh); right: var(--right)}
+  body[data-state=live] .primary {width: 152px; min-height: 42px}
+}
+@media(orientation: landscape) and (max-height: 540px) and (max-width: 700px) {
+  #filters button {padding: 0 7px; font-size: 12px; gap: 4px}
+  .privacy {font-size: 11px}
+  .optics {left: 5%}
+  .status, #filters, footer {width: 56%}
+}
+@media(prefers-reduced-motion: reduce) {
+  *, *::before, *::after {animation: none !important; transition: none !important}
+}
