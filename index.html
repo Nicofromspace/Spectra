@@ -23,6 +23,7 @@
     <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4.5 21v-1.7A5.3 5.3 0 0 1 9.8 14h4.4a5.3 5.3 0 0 1 5.3 5.3V21"/></symbol>
     <symbol id="car" viewBox="0 0 24 24"><path d="m4 11 2.2-5A1.7 1.7 0 0 1 8 5h8a1.7 1.7 0 0 1 1.8 1l2.2 5m-16 0h16l1.5 2v5h-19v-5zm2 3.5h1.5m9 0H18M4 18v1.6m16-1.6v1.6M2 9.5l2 1.1m18-1.1-2 1.1"/></symbol>
     <symbol id="paw" viewBox="0 0 24 24"><path d="M8.5 13.1c1.8-3.3 5.2-3.3 7 0l2.3 3.6c1.9 3-1 5.1-3.2 4.3a7 7 0 0 0-5.2 0c-2.2.8-5.1-1.3-3.2-4.3z"/><ellipse cx="8.6" cy="5.7" rx="1.8" ry="2.5" transform="rotate(-13 8.6 5.7)"/><ellipse cx="15.4" cy="5.7" rx="1.8" ry="2.5" transform="rotate(13 15.4 5.7)"/><ellipse cx="3.7" cy="11.2" rx="1.6" ry="2.1" transform="rotate(-22 3.7 11.2)"/><ellipse cx="20.3" cy="11.2" rx="1.6" ry="2.1" transform="rotate(22 20.3 11.2)"/></symbol>
+    <symbol id="flashlight" viewBox="0 0 24 24"><path d="M6 7h12v3l-3 3v7a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-7l-3-3zM6 10h12M12 15v1M12 1v2M5 2l1.5 1.5M19 2l-1.5 1.5"/></symbol>
     <symbol id="gear" viewBox="0 0 24 24"><path d="m9.5 3 .4-1h4.2l.4 1 .5 1.7 1.4.8 2.7-.6 2.1 3.6-1.9 2.1v2.8l1.9 2.1-2.1 3.6-2.7-.6-1.4.8-.9 2.7H9.9L9 19.3l-1.4-.8-2.7.6-2.1-3.6 1.9-2.1v-2.8L2.8 8.5l2.1-3.6 2.7.6 1.4-.8z"/><circle cx="12" cy="12" r="3.5"/></symbol>
     <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
     <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4M9 20v-5H4m16 0h-5v5"/></symbol>
@@ -51,8 +52,9 @@
           <svg class="icon" aria-hidden="true"><use href="#pulse"/></svg>
           <span><b id="rate">--</b> FPS</span>
         </div>
+        <button id="torch" class="tool" aria-label="Flashlight" aria-pressed="false" title="Turn on flashlight" hidden><svg class="icon" aria-hidden="true"><use href="#flashlight"/></svg></button>
         <button id="fullscreen" class="tool" aria-label="Full screen" title="Full screen"><svg class="icon"><use href="#expand"/></svg></button>
-        <button id="settings" class="tool" aria-label="Settings" title="Settings"><svg class="icon"><use href="#gear"/></svg></button>
+        <button id="settings" class="tool" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="panel"><svg class="icon" aria-hidden="true"><use href="#gear"/></svg><span>Settings</span></button>
       </div>
     </header>
     <section class="finder" aria-label="Camera">
@@ -98,6 +100,12 @@
         <p id="mode-hint"></p>
       </div>
       <div class="group">
+        <label class="row" for="light-toggle">Flashlight
+          <input type="checkbox" role="switch" id="light-toggle" aria-describedby="light-hint" autocomplete="off">
+        </label>
+        <p id="light-hint" role="status">Turn on with the rear camera for this session only.</p>
+      </div>
+      <div class="group">
         <div class="row"><label for="threshold">Minimum confidence</label><output for="threshold" id="percent">45%</output></div>
         <input type="range" min="25" max="90" step="5" value="45" id="threshold">
         <p>Raise the threshold to hide less certain detections.</p>
@@ -112,7 +120,7 @@
       <div class="group">
         <div class="row">AI engine <span id="processor">Auto</span></div>
         <div class="row">Offline files <span id="offline">Checking…</span></div>
-        <p>SPECTRA 2.1 · FPS counts analyzed camera frames per second. Corrected pet labels show the second model’s confidence.</p>
+        <p>SPECTRA 2.2 · FPS counts analyzed camera frames per second. Corrected pet labels show the second model’s confidence.</p>
         <button id="install" class="text-link">Add to Home Screen</button>
       </div>
     </div>

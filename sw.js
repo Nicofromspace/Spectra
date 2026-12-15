@@ -2,7 +2,7 @@
 // Change the version when publishing changes to any of the listed files.
 const root = self.registration.scope;
 const prefix = 'spectra:' + root + ':';
-const version = prefix + '2.1.0';
+const version = prefix + '2.2.0';
 const files = [
   'index.html', 'app.css', 'app.js', 'hud.js', 'motion.js', 'inference.js', 'engine.js', 'worker.js',
   'space.ttf', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png',
@@ -14,10 +14,10 @@ const index = files[0];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(version);
-    // These large binaries are byte-identical in 2.0 and 2.1. Reuse only
-    // that specific cache, falling back to the network for missing entries.
-    const previous = prefix + '2.0.0';
-    const old = await caches.has(previous) ? await caches.open(previous) : null;
+    // These models and the WASM binary are identical in 2.0 through 2.2.
+    const keys = await caches.keys();
+    const previous = ['2.1.0', '2.0.0'].map(v => prefix + v).find(key => keys.includes(key));
+    const old = previous ? await caches.open(previous) : null;
     const download = [];
     for (const url of files) {
       const reusable = /\.(tflite|wasm)$/.test(url);

@@ -98,6 +98,80 @@ $('threshold').addEventListener('input', e => {
   updateControls();
 });
 
+// The flashlight is a one-session choice. Never store it with preferences
+// or request camera access to populate the standby screen.
+const torch = $('torch');
+const lightToggle = $('light-toggle');
+let lightOnStart = false;
+
+function syncLight() {
+  const light = current?.light;
+  const on = light ? light.on : lightOnStart;
+  torch.hidden = !light?.supported;
+  torch.disabled = !!light?.busy;
+  torch.setAttribute('aria-pressed', String(on));
+  torch.title = on ? 'Turn off flashlight' : 'Turn on flashlight';
+  lightToggle.checked = on;
+  lightToggle.disabled = !!light && (!light.supported || light.busy);
+  $('light-hint').textContent = !light ? 'Turn on with the rear camera for this session only.'
+    : !light.supported ? 'Flashlight unavailable for this camera or browser.'
+    : light.error || 'Use the flashlight button in the live view. It turns off when you stop.';
+}
+
+async function setLight(on) {
+  const light = current?.light;
+  if (!light) {
+    lightOnStart = on;
+    syncLight();
+    return;
+  }
+  if (!light.supported || light.busy) return;
+  if (light.error && $('toast').textContent === light.error) {
+    clearTimeout(toastTimer);
+    $('toast').hidden = true;
+  }
+  light.busy = true;
+  light.error = '';
+  syncLight();
+  try {
+    const track = light.track;
+    // Preserve resolution and facing constraints. Some WebKit versions
+    // return the preceding torch state from getSettings() after a change.
+    const constraints = track.getConstraints?.() || {};
+    await track.applyConstraints({...constraints, torch: on, advanced: [{torch: on}]});
+    if (current?.light !== light) return;
+    light.on = on;
+  } catch {
+    if (current?.light !== light) return;
+    light.error = on ? 'Couldn’t turn on the flashlight.' : 'Couldn’t turn off the flashlight. Stop the camera to turn it off.';
+    if (!panel.open) notice(light.error);
+  } finally {
+    light.busy = false;
+    if (current?.light === light) syncLight();
+  }
+}
+
+function connectLight(session, track) {
+  let supported = false;
+  try {
+    const capability = track.getCapabilities?.().torch;
+    const available = Array.isArray(capability) ? capability.includes(true)
+      : capability ?? (typeof track.getSettings?.().torch === 'boolean');
+    supported = !!available && typeof track.applyConstraints === 'function';
+  } catch { /* The camera can still work without torch controls. */ }
+  session.light = {track, supported, on: false, busy: false};
+  syncLight();
+  if (lightOnStart) {
+    if (supported) setLight(true);
+    else if (!panel.open) notice($('light-hint').textContent);
+  }
+  lightOnStart = false;
+}
+
+lightToggle.onchange = () => setLight(lightToggle.checked);
+torch.onclick = () => setLight(!current?.light?.on);
+syncLight();
+
 function showPanel(help) {
   $('panel-title').textContent = help ? 'Full screen on iPhone' : 'Settings';
   $('guidance').hidden = !help;
@@ -177,6 +251,10 @@ window.addEventListener('online', () => {
 function stop(session, problem) {
   if (current !== session || !session) return;
   current = null;
+  lightOnStart = false;
+  syncLight();
+  clearTimeout(toastTimer);
+  $('toast').hidden = true;
   session.abort.abort();
   session.processor?.abort();
   clearFocus();
@@ -243,6 +321,7 @@ async function start() {
     feed.srcObject = stream;
     await feed.play();
     if (signal.aborted) return;
+    connectLight(session, track);
   } catch (error) {
     return stop(session, cameraProblem(error));
   }

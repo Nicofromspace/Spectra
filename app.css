@@ -50,15 +50,24 @@ main {
   mask-image: radial-gradient(ellipse 80% 48% at 50% 44%, #000 10%, #000b 70%, transparent);
 }
 header, .tools, .meter, .privacy, #filters, .panel-top, .row {display: flex; align-items: center}
-header {justify-content: space-between; flex: none; height: clamp(78px, 11dvh, 110px)}
-.brand {width: clamp(146px, 18vw, 184px)}
+header {position: relative; z-index: 1; justify-content: space-between; flex: none; height: clamp(78px, 11dvh, 110px)}
+.brand {min-width: 0; margin-right: 8px; width: clamp(146px, 18vw, 184px)}
 .brand svg {display: block; width: 100%; overflow: visible}
-.tools {gap: 5px; margin-right: -10px}
+.tools {flex: none; gap: 5px; margin-right: -10px}
 .tool {width: 44px; height: 44px; border-radius: 50%; color: #c6d3df}
 .tool .icon {width: 23px; height: 23px}
 .meter {gap: 9px; font: 500 14px var(--mono); letter-spacing: .02em; color: #a5b6c7; line-height: 1; white-space: nowrap}
 .meter::after {content: ""; height: 20px; border-right: 1px solid #7893a950; margin-inline: 12px 8px}
 .meter .icon {width: 20px; color: var(--cyan)}
+body:not([data-state=live]) :is(.meter, #torch), body[data-state=live] #settings span {display: none}
+body:not([data-state=live]) #settings {
+  width: auto; margin: 0 10px 0 5px; padding: 0 13px; gap: 7px; border-radius: 22px;
+  color: #dbf9ff; background: #10202e; border: 1px solid #2a4a5b; font-size: 14px; font-weight: 600;
+}
+body:not([data-state=live]) #settings .icon {width: 19px; height: 19px; color: var(--cyan)}
+#torch {background: #04101eb3; box-shadow: inset 0 0 0 1px #c5e1f14a}
+#torch[aria-pressed=true] {background: #ffda60; color: #231903; box-shadow: 0 0 16px #ffda6055}
+#torch:disabled, #light-toggle:disabled {opacity: .55; cursor: default}
 .meter b {font-weight: 600; color: white}
 .finder {
   position: relative; isolation: isolate; flex: 1; min-height: 0;
@@ -112,7 +121,8 @@ footer {display: flex; flex-direction: column; flex: none; align-items: center; 
 .privacy {gap: 7px; color: var(--muted); font-size: 14px; letter-spacing: .005em; line-height: 18px}
 .privacy .icon {width: 16px; height: 16px}
 .privacy span {font-size: 18px}
-#toast {position: fixed; z-index: 4; bottom: calc(12px + var(--bottom)); left: 50%; transform: translateX(-50%); border-radius: 16px; background: #1f3547; color: white; padding: 11px 18px; box-shadow: 0 4px 14px #0009; width: max-content; max-width: 90%; text-align: center; font-size: 14px}
+#toast {pointer-events: none; position: fixed; z-index: 4; bottom: calc(12px + var(--bottom)); left: 50%; transform: translateX(-50%); border-radius: 16px; background: #1f3547; color: white; padding: 11px 18px; box-shadow: 0 4px 14px #0009; width: max-content; max-width: 90%; text-align: center; font-size: 14px}
+body[data-state=live] #toast {bottom: calc(var(--bottom) + 165px)}
 body[data-state=error] .optics img {width: min(48cqw, 29cqh, 220px)}
 body[data-state=loading] .optics img {animation: focus 2.5s linear infinite}
 @keyframes focus {100% {transform: rotate(360deg)}}
@@ -134,7 +144,7 @@ dialog {
 }
 dialog::backdrop {background: #01050ac9; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px)}
 .panel-top, .row {justify-content: space-between}
-.panel-top {padding-bottom: 10px}
+.panel-top {position: sticky; top: -20px; z-index: 1; background: #0b1521; padding-block: 10px; margin-top: -10px}
 .panel-top button {margin-right: -10px}
 h2 {font-size: 24px; letter-spacing: -.04em; font-weight: 600}
 .row, h3 {font-size: 16px; font-weight: 550}
@@ -215,6 +225,7 @@ li {margin: 12px 0}
   body[data-state=live] #filters {width: auto; align-self: flex-start; margin: 0 0 0 14px}
   body[data-state=live] .finder {padding-bottom: 6dvh}
   body[data-state=live] footer {width: auto; padding: 0; position: absolute; bottom: calc(var(--bottom) + 5dvh); right: var(--right)}
+  body[data-state=live] #toast {bottom: calc(var(--bottom) + 5dvh + 58px)}
   body[data-state=live] .primary {width: 152px; min-height: 42px}
 }
 @media(orientation: landscape) and (max-height: 540px) and (max-width: 700px) {
@@ -226,17 +237,18 @@ li {margin: 12px 0}
 @media(prefers-reduced-motion: reduce) {
   *, *::before, *::after {animation: none !important; transition: none !important}
 }
-#pet-toggle {
+input[role=switch] {
   appearance: none; -webkit-appearance: none; width: 44px; height: 26px;
   background: #344452; border: 1px solid #577082; border-radius: 20px;
   padding: 3px; margin: 0;
 }
-#pet-toggle::before {
+input[role=switch]::before {
   content: ""; display: block; width: 18px; height: 18px; border-radius: 50%;
   background: #d6e2ed; transition: transform .15s;
 }
-#pet-toggle:checked {background: var(--cyan); border-color: var(--cyan)}
-#pet-toggle:checked::before {transform: translateX(18px); background: #06202e}
+input[role=switch]:checked {background: var(--cyan); border-color: var(--cyan)}
+input[role=switch]:checked::before {transform: translateX(18px); background: #06202e}
+#light-toggle:checked {background: #ffda60; border-color: #ffda60}
 #pet-failure {color: #ffda52}
 #reticle {
   position: absolute; pointer-events: none; width: 54px; height: 54px;
