@@ -2,9 +2,9 @@
 // Change the version when publishing changes to any of the listed files.
 const root = self.registration.scope;
 const prefix = 'spectra:' + root + ':';
-const version = prefix + '2.0.0';
+const version = prefix + '2.1.0';
 const files = [
-  'index.html', 'app.css', 'app.js', 'hud.js', 'inference.js', 'engine.js', 'worker.js',
+  'index.html', 'app.css', 'app.js', 'hud.js', 'motion.js', 'inference.js', 'engine.js', 'worker.js',
   'space.ttf', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png',
   'icon-512.png', 'lens.webp', 'vision.js', 'vision_wasm_internal.js',
   'vision_wasm_internal.wasm', 'efficientdet-lite0.tflite', 'efficientdet-lite2.tflite', 'efficientnet-lite0.tflite'
@@ -14,7 +14,18 @@ const index = files[0];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(version);
-    await cache.addAll(files.map(url => new Request(url, {cache: 'reload'})));
+    // These large binaries are byte-identical in 2.0 and 2.1. Reuse only
+    // that specific cache, falling back to the network for missing entries.
+    const previous = prefix + '2.0.0';
+    const old = await caches.has(previous) ? await caches.open(previous) : null;
+    const download = [];
+    for (const url of files) {
+      const reusable = /\.(tflite|wasm)$/.test(url);
+      const hit = reusable && old && await old.match(url);
+      if (hit) await cache.put(url, hit);
+      else download.push(new Request(url, {cache: 'reload'}));
+    }
+    await cache.addAll(download);
     // The detector also accepts earlier callers. New launches can use the
     // upgrade even when another Safari tab still has the old UI open.
     await self.skipWaiting();

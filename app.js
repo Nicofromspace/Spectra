@@ -322,6 +322,7 @@ async function processFrame(session, now, mediaTime) {
     const check = prefs.animals && prefs.pets;
     const focus = mode === 'ultra' ? (session.focus ?? {x: .5, y: .5}) : null;
     const started = performance.now();
+    const frame = hud.motion.capture(feed);
     const {results, petModel} = await runner.detect(feed, now, check, focus);
     if (current !== session || runner !== session.runner) return;
     const duration = performance.now() - started;
@@ -334,7 +335,7 @@ async function processFrame(session, now, mediaTime) {
     session.warmed = true;
     $('pet-failure').hidden = !check || petModel;
     if (width === feed.videoWidth && height === feed.videoHeight && check === (prefs.animals && prefs.pets)) {
-      hud.update(results, prefs);
+      hud.update(results, prefs, frame);
       session.passes.push(performance.now());
     }
     // Give input, scrolling and paint a turn after a slow main-thread pass.

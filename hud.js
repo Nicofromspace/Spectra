@@ -1,3 +1,5 @@
+import { Motion, sample, follow, position } from './motion.js';
+
 const colors = {people: '#50ff9e', vehicles: '#4deaff', animals: '#ffda4c'};
 const coords = ['x', 'y', 'w', 'h'];
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -14,13 +16,16 @@ function similarity(track, b, now) {
     const h = Math.min(y+a.h, b.y+b.h) - Math.max(y,b.y);
     return w > 0 && h > 0 ? w*h/(area-w*h) : 0;
   }
-  const overlap = Math.max(iou(a.x, a.y), .95*iou(a.x+track.vx*dt, a.y+track.vy*dt));
+  const p = track.patch;
+  const measured = p ? iou(a.x+p.dx/p.w, a.y+p.dy/p.h) : 0;
+  const overlap = Math.max(measured, iou(a.x, a.y), .95*iou(a.x+track.vx*dt, a.y+track.vy*dt));
   return a.label === b.label || overlap > .48 ? overlap : 0;
 }
 
 export class HUD {
   constructor(video, canvas) {
     this.video = video;
+    this.motion = new Motion();
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.tracks = [];
@@ -49,6 +54,8 @@ export class HUD {
   }
 
   clear() {
+    this.motion.clear();
+    this.nextRead = 0;
     this.tracks = [];
     this.lastFrame = 0;
     this.expiry = 460;
@@ -58,7 +65,7 @@ export class HUD {
     this.ctx.clearRect(0, 0, this.width, this.height);
   }
 
-  update(detections, settings) {
+  update(detections, settings, frame) {
     const now = performance.now();
     const interval = this.lastFrame ? now - this.lastFrame : 100;
     this.lastFrame = now;
@@ -105,7 +112,10 @@ export class HUD {
       } else {
         next.push({target: d, box: {...d}, score: d.score, last: now, smooth: 19, vx: 0, vy: 0});
       }
+      // Bound frame-matching work in crowded scenes, in confidence order.
+      next[next.length-1].patch = next.length <= 16 ? sample(frame, d) : null;
     }
+    this.nextRead = 0;
     // A single missed inference shouldn't make a stationary label flicker.
     for (const track of unmatched) {
       track.pending = null;
@@ -132,15 +142,23 @@ export class HUD {
     const tags = [];
     let moving = false;
     this.tracks = this.tracks.filter(t => now - t.last < this.expiry);
+    const tracking = this.tracks.some(t => t.patch && now - t.last < 350);
+    let frame;
+    if (tracking && now >= this.nextRead) {
+      frame = this.motion.capture(this.video);
+      this.nextRead = now + 30;
+    }
     for (const track of this.tracks) {
-      const {target, box, score} = track;
-      const alpha = 1 - Math.exp(-dt / track.smooth);
+      const {target, box, score, patch} = track;
+      if (frame && patch && now - track.last < 350) follow(patch, frame);
+      const goal = position(target, patch);
+      const alpha = 1 - Math.exp(-dt / (goal !== target ? 12 : track.smooth));
       for (const key of coords) {
-        const delta = target[key] - box[key];
+        const delta = goal[key] - box[key];
         if (Math.abs(delta) * Math.max(w, h) > .6) {
           box[key] += delta * alpha;
           moving = true;
-        } else box[key] = target[key];
+        } else box[key] = goal[key];
       }
       const x = Math.max(3, left + box.x * w);
       const y = Math.max(3, top + box.y * h);
@@ -149,11 +167,11 @@ export class HUD {
       if (right - x < 7 || bottom - y < 7) continue;
       const color = colors[target.group];
       this.drawBox(x, y, right, bottom, color);
-      tags.push({x, y, bottom, color, text: target.label.toUpperCase() + ' ' + Math.round(score * 100) + '%'});
+      tags.push({x, y, right, bottom, color, text: target.label.toUpperCase() + ' ' + Math.round(score * 100) + '%'});
     }
     this.drawTags(tags);
     // Sleep between measurements if all rectangles have settled.
-    if (moving) this.raf = requestAnimationFrame(this.render);
+    if (moving || tracking) this.raf = requestAnimationFrame(this.render);
     else if (this.tracks.length) {
       const expires = Math.min(...this.tracks.map(t => t.last)) + this.expiry + 5;
       this.timeout = setTimeout(() => { this.raf = requestAnimationFrame(this.render); }, Math.max(0, expires - now));
@@ -191,27 +209,43 @@ export class HUD {
 
   drawTags(tags) {
     const c = this.ctx;
-    c.font = '700 13px Space, sans-serif';
     c.textBaseline = 'middle';
     const placed = [];
     for (const tag of tags) {
-      const w = Math.ceil(c.measureText(tag.text).width) + 16;
-      const x = clamp(tag.x, this.left, this.right - w);
-      const fit = y => clamp(y, this.top, this.bottom - 24);
-      const options = [tag.y - 29, tag.y + 5, tag.y - 57, tag.y + 33, tag.bottom - 29, tag.bottom + 5].map(fit);
-      // In crowds, try several nearby positions. Keep the box even when
-      // there is no room left for another readable tag.
-      const y = options.find(y => !placed.some(p =>
-        x < p.x + p.w + 3 && x + w + 3 > p.x && Math.abs(y - p.y) < 27
-      ));
-      if (y == null) continue;
-      placed.push({x, y, w});
+      const small = tag.right - tag.x < 70 || tag.bottom - tag.y < 44;
+      const h = small ? 19 : 24, pad = small ? 5 : 8;
+      c.font = small ? '700 11px Space, sans-serif' : '700 13px Space, sans-serif';
+      const w = Math.ceil(c.measureText(tag.text).width) + 2*pad;
+      // Prefer outside positions. Leave small subjects visible even when
+      // several boxes sit side by side on the same horizon.
+      const candidates = [
+        [tag.x, tag.y-h-5], [tag.x, tag.bottom+5],
+        [tag.right-w, tag.y-h-5], [tag.right-w, tag.bottom+5],
+        [tag.x, tag.y+5], [tag.x, tag.bottom-h-5],
+        [tag.x, tag.y-2*h-9], [tag.x, tag.bottom+h+9]
+      ];
+      let choice;
+      for (const [left, top] of candidates) {
+        const x = clamp(left, this.left, this.right - w);
+        const y = clamp(top, this.top, this.bottom - h);
+        if (placed.some(p => x < p.x+p.w+3 && x+w+3 > p.x && y < p.y+p.h+3 && y+h+3 > p.y)) continue;
+        const covers = tags.some(t => (t.right-t.x < 70 || t.bottom-t.y < 44) &&
+          x < t.right && x+w > t.x && y < t.bottom && y+h > t.y);
+        if (!covers) {
+          choice = {x, y, w, h};
+          break;
+        }
+        if (!choice) choice = {x, y, w, h};
+      }
+      if (!choice) continue;
+      placed.push(choice);
+      const {x, y} = choice;
       c.beginPath();
-      c.roundRect(x, y, w, 24, 5);
+      c.roundRect(x, y, w, h, 5);
       c.fillStyle = tag.color;
       c.fill();
       c.fillStyle = '#03111a';
-      c.fillText(tag.text, x + 8, y + 12.5);
+      c.fillText(tag.text, x + pad, y + h/2 + .5);
     }
   }
 }
